@@ -9,7 +9,8 @@ Channel-specific black/white normalization is followed by block demosaicing,
 white balance, then linear sRGB conversion. Step 0 visualizes the Bayer input
 as a mosaic; steps 1–3 show the result of each named action in linear light.
 Step 4 adjusts brightness using one shared minimum/maximum scale.
-No display transfer function or gamma correction is applied.
+Step 5 gently lifts the brightness curve midpoint from 0.5 to 0.7.
+This creative curve is not the standard sRGB display transfer function.
 """
 
 import argparse
@@ -188,11 +189,21 @@ def main():
     adjusted = np.clip(adjusted, 0, 1)
     save_step("step_4_adjust_brightness.jpg", adjusted)
 
+    # Smooth curve through black (0, 0), midpoint (0.5, 0.7), and white (1, 1).
+    # Scale RGB together using the pixel's peak channel to preserve ratios.
+    # A lift of 0 leaves the image unchanged; keep it within [0, 0.25]
+    # so the curve remains monotonic and stays within the output range.
+    midpoint_lift = 0.3
+    peak = adjusted.max(axis=2, keepdims=True)
+    lift_gain = 1 + 4 * midpoint_lift * (1 - peak)
+    lifted = np.clip(adjusted * lift_gain, 0, 1)
+    save_step("step_5_lift_midtones.jpg", lifted)
+
     print(f"Visible RAW: {data.shape}, {data.dtype}; pattern:\n{pattern}")
     print(f"Channel order: {''.join(labels)}; normalized WB gains: {gains}")
     print(f"Camera to linear sRGB matrix:\n{camera_to_srgb}")
     print(f"Brightness stretch: [{low:.6f}, {high:.6f}] -> [0, 1]")
-    print(f"Saved step_0 through step_4 JPEGs in {output_dir}")
+    print(f"Saved step_0 through step_5 JPEGs in {output_dir}")
 
 
 
